@@ -170,7 +170,9 @@ const clamp = (v,a,b) => v<a?a:v>b?b:v;
 function hashStr(s){ let h=2166136261>>>0; for (let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619)>>>0; } return h; }
 function mulberry(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
-/* ---------- physics constants (1 m = 10 world units, 60 sim steps per second) ---------- */
+/* ---------- physics constants (1 m = 10 world units). TPS = sim steps per real second: lower it to slow the whole game
+   without changing any jump or gap, so ghost codes stay valid. ---------- */
+const TPS = 48;
 const P = { W:26, H:38, G:0.75, JV:-13.5, JCUT:-5, RUN:7.2, ACC:0.25, DV:15, DF:11, DCD:36 };
 const MAXF = 60*120, LEN = 14500, BK = 256;
 
@@ -407,7 +409,7 @@ function pickRivals(){
   if (faster.length===0) return bots.slice(0,3);
   return bots.slice(0,3);
 }
-const fmt = f => isFinite(f) ? (f/60).toFixed(2) : 'DNF';
+const fmt = f => isFinite(f) ? (f/TPS).toFixed(2) : 'DNF';
 
 function streak(){
   let days=[]; try { days=JSON.parse(store.get('dd-days')||'[]'); } catch(e){}
@@ -480,7 +482,7 @@ function startRace(){
   G.race = pickRivals().slice();
   if (G.best) G.race.push(G.best);
   if (G.challenger) G.race.push(G.challenger);
-  G.s=newState(G.course); G.rec=[]; G.queue=''; G.parts=[]; G.pops=[]; G.trail=[]; G.passed=new Set(); G.camY=null;
+  G.s=newState(G.course); G.rec=[]; G.queue=''; G.parts=[]; G.pops=[]; G.trail=[]; G.passed=new Set(); G.camY=null; G.px=null;
   G.mode='count'; G.cdStart=performance.now(); G.lastCount=-1;
   $('titleScreen').hidden=true; $('finishScreen').hidden=true;
   cv.focus && cv.focus();
@@ -502,10 +504,10 @@ function renderFinish(){
   $('fDay').textContent='#'+dayNum(G.key);
   $('fTime').firstChild.nodeValue=fmt(R.time);
   const v=$('fVerdict');
-  if (!isFinite(R.time)){ v.textContent='Out of time. The course closes at 2:00.'; v.className='verdict bad'; }
-  else if (R.isBest && isFinite(R.prevBest)){ v.textContent='New best by '+((R.prevBest-R.time)/60).toFixed(2)+'s'; v.className='verdict good'; }
+  if (!isFinite(R.time)){ v.textContent='Out of time. The course closes at 2:30.'; v.className='verdict bad'; }
+  else if (R.isBest && isFinite(R.prevBest)){ v.textContent='New best by '+((R.prevBest-R.time)/TPS).toFixed(2)+'s'; v.className='verdict good'; }
   else if (R.isBest){ v.textContent='First finish on this course'; v.className='verdict good'; }
-  else { v.textContent=((R.time-R.prevBest)/60).toFixed(2)+'s off your best'; v.className='verdict bad'; }
+  else { v.textContent=((R.time-R.prevBest)/TPS).toFixed(2)+'s off your best'; v.className='verdict bad'; }
   const chips=$('fChips'); chips.textContent='';
   [[R.breaks,'glass wall','glass walls','smashed'],[R.falls,'fall','falls',''],[R.bonks,'bonk','bonks','']].forEach(([n,a,b,suf])=>{
     const c=document.createElement('span'); c.className='chip'; c.textContent=n+' '+(n===1?a:b)+(suf?' '+suf:''); chips.appendChild(c);
@@ -657,12 +659,13 @@ function onEvent(ev){
       G.shake=Math.max(G.shake,14); noise(.28,.18); buzz(30); break;
     }
     case 'bonk': G.shake=Math.max(G.shake,8); beep(120,.18,'square',.06,-60); buzz(60); pop(s.x,s.y-20,'BONK','#ff5d73'); break;
-    case 'fall': G.shake=Math.max(G.shake,6); beep(300,.4,'triangle',.06,-250); buzz([40,40,40]); pop(s.x,s.y-30,'+0.5s respawn','#ff5d73'); break;
+    case 'fall': G.shake=Math.max(G.shake,6); beep(300,.4,'triangle',.06,-250); buzz([40,40,40]); pop(s.x,s.y-30,'+0.6s respawn','#ff5d73'); break;
     case 'boost': beep(660,.2,'triangle',.05,600); pop(s.x,s.y-24,'BOOST','#b9f18c'); break;
     case 'finish': burst(s.x,s.y,50,['#ffd23f','#ff8a3d','#ff5d73','#7ee8fa','#b9f18c'],8,90,.25); buzz([30,50,30]); break;
   }
 }
 function simTick(){
+  G.px=G.s.x; G.py=G.s.y;
   const evs=G.queue; G.queue='';
   for (const ch of evs) G.rec.push({f:G.s.f,t:ch});
   const out=[]; step(G.course,G.s,evs,out);
@@ -722,7 +725,10 @@ function draw(now){
   const vw=W/scale, vh=H/scale;
   // who the camera follows
   let fx, fy, focusF;
-  if (G.mode==='run' || G.mode==='count'){ fx=G.s.x; fy=G.s.y; focusF=G.s.f; }
+  const al = G.mode==='run' ? clamp(G.acc/STEP,0,1) : 0;
+  const lerpXY = (ax,ay,bx,by) => (Math.abs(bx-ax)>60||Math.abs(by-ay)>60) ? [bx,by] : [ax+(bx-ax)*al, ay+(by-ay)*al];
+  let pxy=null;
+  if (G.mode==='run' || G.mode==='count'){ pxy = G.px==null ? [G.s.x,G.s.y] : lerpXY(G.px,G.py,G.s.x,G.s.y); fx=pxy[0]; fy=pxy[1]; focusF=G.s.f; }
   else {
     const g=G.bots[0]; const span=g.len+90; focusF=G.attractF%span; const i=Math.min(focusF,g.len);
     fx=g.xs[i]; fy=g.ys[i];
@@ -802,7 +808,7 @@ function draw(now){
   ctx.font='700 15px "Barlow Semi Condensed", Arial, sans-serif'; ctx.textAlign='center';
   const ghosts = (G.mode==='run'||G.mode==='count') ? G.race : G.bots.slice(1,4);
   for (const g of ghosts){
-    const i=Math.min(focusF,g.len), gx=g.xs[i], gy=g.ys[i];
+    const i=Math.min(focusF,g.len), [gx,gy]=(G.mode==='run'&&i<g.len&&i>0)?lerpXY(g.xs[i-1],g.ys[i-1],g.xs[i],g.ys[i]):[g.xs[i],g.ys[i]];
     if (gx<x0-40 || gx>x1+40) continue;
     drawRunner(gx,gy,gx/14,g.color,.42,(g.st[i]&2)!==0,(g.st[i]&1)!==0);
     ctx.globalAlpha=.85; ctx.fillStyle=g.color; ctx.fillText(g.name,gx+13,gy-12); ctx.globalAlpha=1;
@@ -812,7 +818,7 @@ function draw(now){
     const s=G.s;
     for (const t of G.trail){ ctx.globalAlpha=t.l/12*.35; ctx.fillStyle='#ffd23f'; ctx.fillRect(t.x,t.y+6,P.W,P.H-10); }
     ctx.globalAlpha=1;
-    drawRunner(s.x,s.y,s.x/14,s.dt>0?'#fff4c2':'#ffd23f',1,!s.gr,s.dt>0);
+    drawRunner(pxy[0],pxy[1],pxy[0]/14,s.dt>0?'#fff4c2':'#ffd23f',1,!s.gr,s.dt>0);
   } else {
     const g=G.bots[0], i=Math.min(focusF,g.len);
     drawRunner(g.xs[i],g.ys[i],g.xs[i]/14,'#ffd23f',.9,(g.st[i]&2)!==0,(g.st[i]&1)!==0);
@@ -837,12 +843,12 @@ function drawHUD(now){
   ctx.textBaseline='top';
   // timer
   ctx.textAlign='left'; ctx.fillStyle='#f3efe6'; ctx.font=(30*u)+'px Bungee, Impact, sans-serif';
-  ctx.fillText((s.f/60).toFixed(2),side,top);
+  ctx.fillText((s.f/TPS).toFixed(2),side,top);
   // delta vs best ghost, else the nearest rival ahead
   let ref=G.best && G.race.includes(G.best) ? G.best : null;
   if (!ref){ let bestD=Infinity; for (const g of G.race){ const i=Math.min(s.f,g.len), d=g.xs[i]-s.x; if (d>0 && d<bestD){ bestD=d; ref=g; } } if (!ref) ref=G.race[0]; }
   if (ref){
-    const i=Math.min(s.f,ref.len), d=(ref.xs[i]-s.x)/(P.RUN*60);
+    const i=Math.min(s.f,ref.len), d=(ref.xs[i]-s.x)/(P.RUN*TPS);
     const ahead=d<0;
     ctx.textAlign='right'; ctx.font='700 '+(14*u)+'px "Barlow Semi Condensed", Arial, sans-serif'; ctx.fillStyle='rgba(243,239,230,.75)';
     ctx.fillText(('vs '+ref.name).toUpperCase(),W-side,top);
@@ -899,7 +905,7 @@ function updateFx(){
   G.shake*=.85; if (G.shake<.3) G.shake=0;
 }
 
-const STEP=1000/60;
+const STEP=1000/TPS;
 function frame(t){
   requestAnimationFrame(frame);
   const dt=Math.min(100,t-(G.last||t)); G.last=t;
