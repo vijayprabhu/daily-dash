@@ -5,8 +5,8 @@ A one-thumb runner for the phone browser. There's a new course every day, the sa
 **Play:** https://vijayprabhu.github.io/daily-dash/
 
 ## How to play
-- **Hold the left side** to jump. Hold longer to jump higher.
-- **Tap the right side** (or swipe right) to dash. A dash smashes glass walls and carries you over wide gaps.
+- **Hold the left side** (the JUMP button) to jump. Hold longer to jump higher.
+- **Tap the right side** (the DASH button), or swipe right, to dash. A dash smashes glass walls and carries you over wide gaps.
 - Keyboard: Space / ↑ to jump, D / → / Shift to dash, Enter to start, R to retry.
 
 ## Ghosts

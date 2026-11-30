@@ -855,20 +855,26 @@ function drawHUD(now){
   const fin=G.course.finishX;
   for (const g of G.race){ const i=Math.min(s.f,g.len); ctx.fillStyle=g.color; ctx.globalAlpha=.8; ctx.beginPath(); ctx.arc(bx+clamp(g.xs[i]/fin,0,1)*bw,by+3*u,4*u,0,Math.PI*2); ctx.fill(); }
   ctx.globalAlpha=1; ctx.fillStyle='#ffd23f'; ctx.beginPath(); ctx.arc(bx+clamp(s.x/fin,0,1)*bw,by+3*u,6*u,0,Math.PI*2); ctx.fill();
-  // dash meter
-  const r=26*u, cx=W-side-r, cy=H-padBot-side-r;
-  ctx.lineWidth=5*u; ctx.strokeStyle='rgba(243,239,230,.18)'; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
-  const ready=s.dcd===0 && (s.gr||!s.air);
-  ctx.strokeStyle=ready?'#7ee8fa':'rgba(126,232,250,.5)';
-  ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*(1-s.dcd/P.DCD)); ctx.stroke();
-  ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=ready?'#7ee8fa':'rgba(243,239,230,.5)';
-  ctx.font=(11*u)+'px Bungee, Impact, sans-serif'; ctx.fillText('DASH',cx,cy);
+  // on-screen buttons: JUMP bottom-left, DASH bottom-right (each half of the screen is its touch zone)
+  const r=32*u, cy=H-padBot-side-r, jx=side+r, cx=W-side-r;
+  const btn=(x,label,col,pressed,ready,frac)=>{
+    ctx.fillStyle=pressed?col:'rgba(15,22,38,.45)'; ctx.globalAlpha=pressed?.35:1;
+    ctx.beginPath(); ctx.arc(x,cy,r,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
+    ctx.lineWidth=5*u; ctx.strokeStyle='rgba(243,239,230,.18)'; ctx.beginPath(); ctx.arc(x,cy,r,0,Math.PI*2); ctx.stroke();
+    ctx.strokeStyle=ready?col:'rgba(243,239,230,.35)';
+    ctx.beginPath(); ctx.arc(x,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*frac); ctx.stroke();
+    ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=ready?col:'rgba(243,239,230,.5)';
+    ctx.font=(12*u)+'px Bungee, Impact, sans-serif'; ctx.fillText(label,x,cy+(label==='JUMP'?5*u:0));
+    if (label==='JUMP'){ ctx.beginPath(); ctx.moveTo(x-7*u,cy-6*u); ctx.lineTo(x,cy-13*u); ctx.lineTo(x+7*u,cy-6*u); ctx.lineWidth=3*u; ctx.strokeStyle=ctx.fillStyle; ctx.stroke(); }
+  };
+  btn(jx,'JUMP','#ffd23f',!!(jumpPtr||keyJump),s.stun===0&&(s.gr||s.coy>0),1);
+  btn(cx,'DASH','#7ee8fa',s.dt>0,s.dcd===0&&(s.gr||!s.air),1-s.dcd/P.DCD);
   // control hints for the first seconds
   if (s.f<300){
-    const a=s.f<200?0.8:0.8*(300-s.f)/100;
-    ctx.globalAlpha=a; ctx.font='700 '+(15*u)+'px "Barlow Semi Condensed", Arial, sans-serif'; ctx.fillStyle='#f3efe6';
-    ctx.textAlign='left'; ctx.fillText('HOLD HERE · JUMP',side,H-padBot-side-12*u);
-    ctx.textAlign='right'; ctx.fillText('TAP HERE · DASH',W-side-2*r-12*u,H-padBot-side-12*u);
+    const a=s.f<200?0.8:0.8*(300-s.f)/100, hy=cy-r-14*u;
+    ctx.globalAlpha=a; ctx.font='700 '+(15*u)+'px "Barlow Semi Condensed", Arial, sans-serif'; ctx.fillStyle='#f3efe6'; ctx.textBaseline='alphabetic';
+    ctx.textAlign='left'; ctx.fillText('HOLD LEFT SIDE · JUMP',side,hy);
+    ctx.textAlign='right'; ctx.fillText('TAP RIGHT SIDE · DASH',W-side,hy);
     ctx.strokeStyle='rgba(243,239,230,.25)'; ctx.lineWidth=2*u; ctx.setLineDash([6*u,6*u]);
     ctx.beginPath(); ctx.moveTo(W*.62,padTop+70*u); ctx.lineTo(W*.62,H-padBot); ctx.stroke(); ctx.setLineDash([]);
     ctx.globalAlpha=1;
