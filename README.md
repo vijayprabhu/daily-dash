@@ -21,3 +21,4 @@ A one-thumb runner for the phone browser. There's a new course every day, the sa
 - Best times and streaks are stored in `localStorage` on the device.
 
 Run it locally with `python3 -m http.server 8000`, or open `index.html` directly.
+
